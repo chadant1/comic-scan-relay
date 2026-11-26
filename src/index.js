@@ -57,6 +57,16 @@ async function cached(env, key0, ttl, fn) {
   return val;
 }
 
+async function kvGet(env, key) {
+  if (!env.CACHE) return null;
+  try { return await env.CACHE.get((key.startsWith('upc:') ? '' : V) + key, 'json'); } catch (e) { return null; }
+}
+async function kvPut(env, key, val, ttl) {
+  if (!env.CACHE) return;
+  try { await env.CACHE.put((key.startsWith('upc:') ? '' : V) + key, JSON.stringify(val), ttl ? { expirationTtl: Math.max(60, ttl) } : undefined); } catch (e) { /* write limit */ }
+}
+const kvFor = env => (env.CACHE ? { get: k => kvGet(env, k), put: (k, v, ttl) => kvPut(env, k, v, ttl) } : null);
+
 const clean = s => String(s || '').trim().slice(0, 120);
 
 export default {
@@ -77,8 +87,21 @@ export default {
         case '/api/code': {
           const code = clean(p.get('code')).replace(/\D/g, '');
           if (code.length < 10 || code.length > 18) return json({ error: 'That barcode doesn’t look right.' }, 400, origin);
-          const issues = await cached(env, `code:${code}`, 7 * 24 * HOUR, () => gcd.byCode(code));
-          return json({ issues }, 200, origin, HOUR);
+          const hit = await kvGet(env, `exact:${code}`);
+          if (hit) return json({ issues: [hit], exact: true }, 200, origin);
+          const r = await gcd.byCode(code, kvFor(env));
+          if (r.exact) await kvPut(env, `exact:${code}`, r.issues[0], 30 * 24 * HOUR);
+          return json(r, 200, origin);
+        }
+
+        case '/api/identify': {
+          // First scan of a new series: the user typed the series title.
+          const code = clean(p.get('code')).replace(/\D/g, '');
+          const series = clean(p.get('series'));
+          if (!series || code.length < 10) return json({ error: 'Need the barcode and the series title.' }, 400, origin);
+          const r = await gcd.searchWithCode({ series, number: clean(p.get('number')), year: +p.get('year') || null, code }, kvFor(env));
+          if (r.exact) await kvPut(env, `exact:${code}`, r.issues[0], 30 * 24 * HOUR);
+          return json(r, 200, origin);
         }
 
         case '/api/search': {
