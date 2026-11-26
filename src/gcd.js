@@ -40,10 +40,10 @@ async function api(path) {
     if (auth) throw new GcdError('The relay’s GCD sign-in was refused. Check the GCD_LOGIN secret.', 502);
   }
   if (res.status === 429) {
-    const wait = Math.min(300, Math.max(60, +res.headers.get('retry-after') || 60));
+    const wait = Math.min(3600, Math.max(60, +res.headers.get('retry-after') || 60));
     coolUntil = Date.now() + wait * 1000;
     if (coolKv) await coolKv.put(COOL, coolUntil, wait).catch(() => {});
-    throw new GcdError('The comic database is busy. Try again in a minute.', 429);
+    throw new GcdError(wait > 120 ? `The comic database has hit its hourly limit. Try again in about ${Math.ceil(wait / 60)} minutes.` : 'The comic database is busy. Try again in a minute.', 429);
   }
   coolUntil = 0;
   const type = res.headers.get('content-type') || '';
