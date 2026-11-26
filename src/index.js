@@ -5,10 +5,13 @@
 
 import { parseHTML } from 'linkedom';
 import { searchAll } from './stores.js';
+
+// Some shops write attribute names in capitals (<div Class=…>); browsers ignore case, linkedom doesn't.
+const parse = html => parseHTML(String(html).replace(/(<[a-zA-Z][^>]*?\s)(Class|CLASS|ID|Id|HREF|Href|SRC|Src)=/g, (m, a, b) => a + b.toLowerCase() + '=')).document;
 import * as gcd from './gcd.js';
 
 const HOUR = 3600;
-const V = 'v2:'; // bump to invalidate cached results
+const V = 'v3:'; // bump to invalidate cached results
 const UA_BROWSER = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const mem = new Map(); // per-isolate cache
 
@@ -106,7 +109,7 @@ export default {
           };
           if (!ctx.series) return json({ error: 'Missing series.' }, 400, origin);
           const key = `prices:${ctx.series.toLowerCase()}|${ctx.number}|${ctx.year}|${ctx.volume}|${ctx.trade ? 1 : 0}`;
-          const stores = await cached(env, key, 2 * HOUR, () => searchAll(ctx, html => parseHTML(html).document));
+          const stores = await cached(env, key, 2 * HOUR, () => searchAll(ctx, parse));
           return json({ stores, fetchedAt: Date.now() }, 200, origin, 30 * 60);
         }
 
@@ -119,7 +122,7 @@ export default {
           const url = st.searchUrl(ctx);
           const res = await fetch(url, { headers: { 'User-Agent': UA_BROWSER, Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9' }, redirect: 'follow' });
           const html = await res.text();
-          const doc = parseHTML(html).document;
+          const doc = parse(html);
           return json({
             url, status: res.status, finalUrl: res.url, length: html.length,
             title: doc.querySelector('title')?.textContent?.trim() || '',

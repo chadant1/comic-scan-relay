@@ -246,7 +246,13 @@ export async function searchAll(ctx, parseHTML) {
     try {
       let items;
       if (s.run) items = await s.run(ctx);
-      else items = s.parse(parseHTML(await get(s.searchUrl(ctx))), ctx);
+      else {
+        const html = await get(s.searchUrl(ctx));
+        if (html.length < 4000 && /<iframe/i.test(html) && /noindex/i.test(html)) {
+          return { ...base, ok: false, blocked: true, error: 'this shop blocks automatic price checks – tap “Open site” to see its prices', items: [] };
+        }
+        items = s.parse(parseHTML(html), ctx);
+      }
       items.sort((a, b) => (a.price ?? 1e9) - (b.price ?? 1e9));
       return { ...base, ok: true, items: items.slice(0, 25) };
     } catch (e) {
