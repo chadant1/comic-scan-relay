@@ -236,7 +236,8 @@ function shopify(id, name, origin) {
 export const comicsource = shopify('comicsource', 'Comic Source (Newkadia)', 'https://comicsource.com');
 export const infinityflux = shopify('infinityflux', 'Infinity Flux', 'https://infinityflux.net');
 
-export const STORES = [mycomicshop, midtown, comicsource, infinityflux, instocktrades];
+// MyComicShop blocks requests from servers (bot protection), so the app links to it instead.
+export const STORES = [midtown, comicsource, infinityflux, instocktrades];
 
 /** Run every store; never throws. parseHTML(html) must return a Document-like object. */
 export async function searchAll(ctx, parseHTML) {
